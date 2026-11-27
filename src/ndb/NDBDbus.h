@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QSet>
+#include <QStackedLayout>
 #include <QStackedWidget>
 #include <QtDBus>
 #include <QDBusContext>
@@ -137,7 +138,7 @@ class NDBDbus : public QObject, protected QDBusContext {
     private:
         void *libnickel;
         QSet<QString> connectedSignals;
-        QStackedWidget *stackedWidget = nullptr;
+        QObject *stackedWidget = nullptr;
         QString fwVersion;
         NDBCfmDlg *cfmDlg;
         //NDBN3Dlg *n3Dlg;

@@ -84,10 +84,6 @@ NDBCfmDlg::NDBCfmDlg(QObject* parent) : QObject(parent) {
 
     // Keyboard stuff
     resolveSymbolRTLD("_ZN27N3ConfirmationTextEditFieldC1EP18ConfirmationDialog14KeyboardScript", nh_symoutptr(symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS));
-    if (!symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS) {
-        // FW 4.6 has a slightly different constructor without the KeyboardScript stuff
-        resolveSymbolRTLD("_ZN27N3ConfirmationTextEditFieldC1EP18ConfirmationDialog", nh_symoutptr(symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditField));
-    }
     resolveSymbolRTLD("_ZNK27N3ConfirmationTextEditField8textEditEv", nh_symoutptr(symbols.N3ConfirmationTextEditField__textEdit));
 }
 
@@ -107,13 +103,9 @@ void NDBCfmDlg::connectStdSignals() {
 }
 
 N3ConfirmationTextEditField* NDBCfmDlg::createTextEditField() {
-    N3ConfirmationTextEditField *t = reinterpret_cast<N3ConfirmationTextEditField*>(calloc(1,128));
+    N3ConfirmationTextEditField *t = reinterpret_cast<N3ConfirmationTextEditField*>(calloc(1, 256));
     if (!t || !dlg) {return nullptr;}
-    if (symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS) {
-        symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS(t, dlg, 1);
-    } else {
-        symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditField(t, dlg);
-    }
+    symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS(t, dlg, 1);
     return t;
 }
 
@@ -134,8 +126,7 @@ enum Result NDBCfmDlg::createDialog(enum dialogType dlgType) {
     if (dlgType == TypeLineEdit) {
         DLG_ASSERT_CLOSE(
             SymbolError,
-            (symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS ||
-             symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditField) &&
+            symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS &&
             symbols.N3ConfirmationTextEditField__textEdit,
             "could not find text edit symbols"
         );

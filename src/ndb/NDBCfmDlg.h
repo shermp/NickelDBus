@@ -56,10 +56,6 @@ class NDBCfmDlg : public QObject {
                 N3ConfirmationTextEditField* _this, 
                 ConfirmationDialog* dlg, 
                 KeyboardScript ks);
-            N3ConfirmationTextEditField *(*N3ConfirmationTextEditField__N3ConfirmationTextEditField)(
-                N3ConfirmationTextEditField* _this, 
-                ConfirmationDialog* dlg
-            );
             TouchLineEdit *(*N3ConfirmationTextEditField__textEdit)(N3ConfirmationTextEditField* _this);
         } symbols;
         enum dialogType currActiveType;
