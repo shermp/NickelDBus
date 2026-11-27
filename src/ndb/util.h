@@ -19,8 +19,7 @@ namespace NDB {
 #define NDB_DBUS_ASSERT(ret, dbus_err, cond, fmt, ...) if (!(cond)) { \
     nh_log(fmt, ##__VA_ARGS__);                                       \
     if (calledFromDBus()) {                                           \
-        QString qstr;                                                 \
-        sendErrorReply((dbus_err), qstr.sprintf(fmt, ##__VA_ARGS__)); \
+        sendErrorReply((dbus_err), QString::asprintf(fmt, ##__VA_ARGS__)); \
     }                                                                 \
     return (ret);                                                     \
 }

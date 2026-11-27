@@ -2,7 +2,7 @@
 #include <QApplication>
 #include <QString>
 #include <QWidget>
-#include <QRegExp>
+#include <QRegularExpression>
 #include <QStringList>
 #include <unistd.h>
 #include <string.h>
@@ -398,14 +398,15 @@ QString NDBDbus::ndbFirmwareVersion() {
         Device *d = nSym.Device__getCurrentDevice();
         NDB_DBUS_ASSERT(fwVersion, QDBusError::InternalError, d, "unable to get current device");
         QString ua = QString::fromUtf8(nSym.Device__userAgent(d));
-        QRegExp fwRegex = QRegExp("^.+\\(Kobo Touch (\\d+)/([\\d\\.]+)\\)$");
-        NDB_DBUS_ASSERT(fwVersion, QDBusError::InternalError, (fwRegex.indexIn(ua) != -1 && fwRegex.captureCount() == 2), "could not get fw version from ua string");
-        fwVersion = fwRegex.cap(2);
+        QRegularExpression fwRegex(QStringLiteral("^.+\\(Kobo Touch (\\d+)/([\\d\\.]+)\\)$"));
+        QRegularExpressionMatch match = fwRegex.match(ua);
+        NDB_DBUS_ASSERT(fwVersion, QDBusError::InternalError, (match.hasMatch() && match.lastCapturedIndex() == 2), "could not get fw version from ua string");
+        fwVersion = match.captured(2);
     }
     return fwVersion;
 }
 
-#define NDB_DLG_ASSERT(ret, cond) NDB_DBUS_ASSERT(ret, QDBusError::InternalError, cond, (cfmDlg->errString.toUtf8().constData()))
+#define NDB_DLG_ASSERT(ret, cond) NDB_DBUS_ASSERT(ret, QDBusError::InternalError, cond, "%s", cfmDlg->errString.toUtf8().constData())
 
 /*!
  * \internal

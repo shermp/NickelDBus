@@ -7,8 +7,9 @@
 
 struct MethodParamList {
     struct MethodParam {
-        int type;
-        void *param;
+        int type = QMetaType::UnknownType;
+        void *param = nullptr;
+        QByteArray typeName;
         QGenericArgument genericArg;
     };
     QVector<MethodParam> mp;
