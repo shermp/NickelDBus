@@ -3,7 +3,7 @@
 
 #include <QObject>
 #include <QVector>
-#include "../interface/ndb_proxy.h"
+#include "ndb_proxy.h"
 
 struct MethodParamList {
     struct MethodParam {

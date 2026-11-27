@@ -1,4 +1,4 @@
-CROSS_COMPILE = arm-nickel-linux-gnueabihf-
+CROSS_COMPILE ?= arm-kobo-linux-gnueabihf-
 MOC           = moc
 CC            = $(CROSS_COMPILE)gcc
 CXX           = $(CROSS_COMPILE)g++
@@ -17,6 +17,7 @@ OBJDUMP       = $(CROSS_COMPILE)objdump
 STRINGS       = $(CROSS_COMPILE)strings
 
 override nh_comma := ,
+override SKIPCONFIGURE := clean gitignore
 
 # pkgconf function
 override define pkgconf =
@@ -40,8 +41,11 @@ CFLAGS   ?= -O2 -march=armv7-a -mtune=cortex-a8 -mfpu=neon -mfloat-abi=hard -mth
 CXXFLAGS ?= -O2 -march=armv7-a -mtune=cortex-a8 -mfpu=neon -mfloat-abi=hard -mthumb
 LDFLAGS  ?= -Wl,--as-needed
 
-override PKGCONF := Qt5Core Qt5DBus Qt5Widgets
+override PKGCONF := Qt6Core Qt6DBus Qt6Widgets
 
+ifneq ($(if $(MAKECMDGOALS),$(if $(filter-out $(SKIPCONFIGURE),$(MAKECMDGOALS)),YES,NO),YES),YES)
+ $(info -- Skipping configure)
+else
 # transform `pkg` into `PKG,pkg` in `$(PKGCONF)`
 override PKGCONF := \
  $(foreach dep,$(PKGCONF) \
@@ -60,14 +64,20 @@ $(foreach dep,$(PKGCONF) \
 override CFLAGS   += $(foreach dep,$(PKGCONF),$($(word 1,$(subst $(nh_comma), ,$(dep)))_CFLAGS))
 override CXXFLAGS += $(foreach dep,$(PKGCONF),$($(word 1,$(subst $(nh_comma), ,$(dep)))_CFLAGS))
 override LDFLAGS  += $(foreach dep,$(PKGCONF),$($(word 1,$(subst $(nh_comma), ,$(dep)))_LIBS))
+endif
 
-override CFLAGS   += -std=gnu11 -pthread
-override CXXFLAGS += -std=gnu++11 -pthread
-override LDFLAGS  += -Wl,--no-undefined -Wl,-rpath,/usr/local/Kobo -Wl,-rpath,/usr/local/Qt-5.2.1-arm/lib -pthread -ldl
+override CPPFLAGS += -D_FILE_OFFSET_BITS=64
+override CFLAGS   += -std=gnu11 -pthread -MMD -MP
+override CXXFLAGS += -std=gnu++17 -pthread -MMD -MP
+override LDFLAGS  += -Wl,--no-undefined -Wl,-rpath,/usr/local/Kobo -pthread -ldl
 override CFLAGS   += -Wall -Wextra -Werror
 override CXXFLAGS += -Wall -Wextra -Werror -Wno-missing-field-initializers
 
-override IFACE_DIR := ../interface
+override IFACE_BASE_DIR := ../interface
+override IFACE_DIR      := $(IFACE_BASE_DIR)/qt6
+override DBUS_IFACE_XML := $(IFACE_BASE_DIR)/com.github.shermp.nickeldbus.xml
+override CPPFLAGS       += -I$(IFACE_DIR)
+
 override BINARY   := qndb
 # cli sources
 override SOURCES  := qndb.cc ndb_cli.cc $(IFACE_DIR)/ndb_proxy.cpp
@@ -79,7 +89,9 @@ override OBJECTS_CXX  := $(filter %.o,$(SOURCES:%.cc=%.o))
 override OBJECTS_CXX1 := $(filter %.o,$(SOURCES:%.cpp=%.o))
 override MOCS_MOC     := $(filter %.moc,$(MOCS:%.h=%.moc))
 override OBJECTS_MOC  := $(MOCS_MOC:%=%.o)
-override GENERATED    := $(BINARY) $(OBJECTS_C) $(OBJECTS_CXX) $(OBJECTS_CXX1) $(MOCS_MOC) $(OBJECTS_MOC)
+override DEPS         := $(patsubst %.o,%.d,$(OBJECTS_C) $(OBJECTS_CXX) $(OBJECTS_CXX1) $(OBJECTS_MOC))
+override GENERATED    := $(BINARY) $(OBJECTS_C) $(OBJECTS_CXX) $(OBJECTS_CXX1) $(MOCS_MOC) $(OBJECTS_MOC) $(DEPS)
+-include $(DEPS)
 
 override GITIGNORE += .kdev4/ *.kdev4 .kateconfig .vscode/ .idea/ .clangd/ .cache/ compile_commands.json $(filter-out ../interface/%,$(GENERATED))
 
@@ -92,23 +104,30 @@ override nh_cmd_cc   = $(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $(2) -o $(1)
 override nh_cmd_moco = $(CXX) -xc++ $(CPPFLAGS) $(CXXFLAGS) -c $(2) -o $(1)
 override nh_cmd_moch = $(MOC) $(2) -o $(1)
 
-
-$(BINARY): $(OBJECTS_CXX) $(OBJECTS_CXX1) $(OBJECTS_MOC)
-	$(call nh_cmd_bin,$@,$^)
-$(OBJECTS_C): %.o: %.c
-	$(call nh_cmd_c,$@,$^)
-$(OBJECTS_CXX): %.o: %.cc
-	$(call nh_cmd_cc,$@,$^)
-$(OBJECTS_CXX1): %.o: %.cpp
-	$(call nh_cmd_cc,$@,$^)
-$(OBJECTS_MOC): %.moc.o: %.moc
-	$(call nh_cmd_moco,$@,$^)
-$(MOCS_MOC): %.moc: %.h
-	$(call nh_cmd_moch,$@,$^)
-
 .PHONY: all clean gitignore
 
 all: $(BINARY)
+
+$(filter-out $(IFACE_DIR)/ndb_proxy.cpp,$(SOURCES)): $(IFACE_DIR)/ndb_proxy.h
+
+$(IFACE_DIR):
+	mkdir -p $@
+
+$(IFACE_DIR)/ndb_proxy.h $(IFACE_DIR)/ndb_proxy.cpp &: $(DBUS_IFACE_XML) | $(IFACE_DIR)
+	cd $(IFACE_DIR) && qdbusxml2cpp -c NDBProxy -p ndb_proxy ../$(<F)
+
+$(BINARY): $(OBJECTS_C) $(OBJECTS_CXX) $(OBJECTS_CXX1) $(OBJECTS_MOC)
+	$(call nh_cmd_bin,$@,$^)
+$(OBJECTS_C): %.o: %.c
+	$(call nh_cmd_c,$@,$<)
+$(OBJECTS_CXX): %.o: %.cc
+	$(call nh_cmd_cc,$@,$<)
+$(OBJECTS_CXX1): %.o: %.cpp
+	$(call nh_cmd_cc,$@,$<)
+$(OBJECTS_MOC): %.moc.o: %.moc
+	$(call nh_cmd_moco,$@,$<)
+$(MOCS_MOC): %.moc: %.h
+	$(call nh_cmd_moch,$@,$<)
 
 clean:
 	rm -f $(GENERATED)

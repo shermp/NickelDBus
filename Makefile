@@ -1,41 +1,40 @@
+NH_QT_MAJOR ?= 6
 include NickelHook/NickelHook.mk
 
 override DBUS_IFACE_NAME := com.github.shermp.nickeldbus
 override DBUS_IFACE_XML := src/interface/$(DBUS_IFACE_NAME).xml
 override DBUS_IFACE_CFG := $(subst .,-,$(DBUS_IFACE_NAME)).conf
 override IFACE_DIR := src/interface
+override IFACE_GEN_DIR := $(IFACE_DIR)/qt6
 
 override LIBRARY  := libndb.so
 # NDB sources
-override SOURCES  += src/ndb/nickeldbus.cc src/ndb/NDBDbus.cc src/ndb/NDBCfmDlg.cc src/ndb/NDBWidgets.cc src/ndb/util.cc $(IFACE_DIR)/ndb_adapter.cpp  
+override SOURCES  += src/ndb/nickeldbus.cc src/ndb/NDBDbus.cc src/ndb/NDBCfmDlg.cc src/ndb/NDBWidgets.cc src/ndb/util.cc $(IFACE_GEN_DIR)/ndb_adapter.cpp
 # NM sources
 override SOURCES  += NickelMenu/src/util.c NickelMenu/src/action.c NickelMenu/src/action_c.c NickelMenu/src/action_cc.cc NickelMenu/src/kfmon.c
 override CFLAGS   += -Wall -Wextra -Werror
 override CXXFLAGS += -Wall -Wextra -Werror -Wno-missing-field-initializers
 
+override CPPFLAGS += -I$(IFACE_GEN_DIR) -DNM_CONFIG_DIR='"/mnt/onboard/.adds/nm"'
 override CFLAGS   += -DNDB_DBUS_IFACE_NAME='"$(DBUS_IFACE_NAME)"'
 override CXXFLAGS += -DNDB_DBUS_IFACE_NAME='"$(DBUS_IFACE_NAME)"'
 
-override PKGCONF  += Qt5DBus Qt5Widgets
+override PKGCONF  += Qt6DBus Qt6Widgets
 
-override MOCS 	  += src/ndb/NDBDbus.h src/ndb/NDBCfmDlg.h src/ndb/NDBWidgets.h $(IFACE_DIR)/ndb_adapter.h
+override MOCS 	  += src/ndb/NDBDbus.h src/ndb/NDBCfmDlg.h src/ndb/NDBWidgets.h $(IFACE_GEN_DIR)/ndb_adapter.h
 
-override ADAPTER  := $(IFACE_DIR)/ndb_adapter.h
-override PROXY    := $(IFACE_DIR)/ndb_proxy.h
+override ADAPTER     := $(IFACE_GEN_DIR)/ndb_adapter.h
+override ADAPTER_CPP := $(IFACE_GEN_DIR)/ndb_adapter.cpp
+override PROXY       := $(IFACE_GEN_DIR)/ndb_proxy.h
+override PROXY_CPP   := $(IFACE_GEN_DIR)/ndb_proxy.cpp
 
-override KOBOROOT += res/$(DBUS_IFACE_CFG):/etc/dbus-1/system.d/$(DBUS_IFACE_CFG)
-override KOBOROOT += src/cli/qndb:/usr/bin/qndb
-override KOBOROOT += $(UNINSTALL_FILE):/mnt/onboard/.adds/nickeldbus
+override SKIPCONFIGURE += clean-cli clean-interface gitignore-cli dbuscfg doc internal-doc interface
 
-override UNINSTALL_FILE := res/ndb_version
+override GITIGNORE += src/interface/qt6/ qdoc/html/
 
-override GENERATED += $(UNINSTALL_FILE)
+.PHONY: debug cli clean-cli clean-interface gitignore-cli doc internal-doc dbuscfg interface strip
 
-override GITIGNORE += $(PROXY:h=moc) $(PROXY:h=o) $(PROXY:h=moc.o) qdoc/html/
-
-.PHONY: debug cli clean-cli gitignore-cli doc internal-doc dbuscfg interface uninstall-file
-
-interface: $(ADAPTER) $(PROXY)
+interface: $(ADAPTER) $(ADAPTER_CPP) $(PROXY) $(PROXY_CPP)
 
 dbuscfg:
 	script/make-dbus-conf.sh res/$(DBUS_IFACE_CFG) $(DBUS_IFACE_NAME)
@@ -46,12 +45,18 @@ cli: interface
 clean-cli:
 	cd src/cli && $(MAKE) clean
 
+clean-interface:
+	rm -rf $(IFACE_GEN_DIR)
+
 gitignore-cli:
 	cd src/cli && $(MAKE) gitignore
 
-clean: clean-cli
+clean: clean-cli clean-interface
 
 gitignore: gitignore-cli
+
+strip: $(LIBRARY)
+	$(STRIP) --strip-unneeded $(LIBRARY)
 
 internal-doc:
 	cd qdoc/config && qdoc NickelDBus.qdocconf
@@ -62,27 +67,25 @@ doc: internal-doc
 	rm ndb-ndbcfmdlg* && \
 	rm ndb-ndbprogressbar*
 
-uninstall-file:
-	echo "$(VERSION)" > $(UNINSTALL_FILE)
-
-all: uninstall-file
-
 debug: CFLAGS += -DDEBUG
 debug: CXXFLAGS += -DDEBUG
 debug: all
 
-$(SOURCES): $(ADAPTER)
+$(filter-out $(ADAPTER_CPP),$(SOURCES)): $(ADAPTER)
 
 $(DBUS_IFACE_XML): src/ndb/NDBDbus.h | $(IFACE_DIR)
 	qdbuscpp2xml -S -M -o $@ $<
 
-$(ADAPTER) : $(DBUS_IFACE_XML)
-	cd $(IFACE_DIR) && qdbusxml2cpp -c NDBAdapter -a ndb_adapter $(<F)
+$(ADAPTER) $(ADAPTER_CPP) &: $(DBUS_IFACE_XML) | $(IFACE_GEN_DIR)
+	cd $(IFACE_GEN_DIR) && qdbusxml2cpp -c NDBAdapter -a ndb_adapter ../$(<F)
 
-$(PROXY) : $(DBUS_IFACE_XML)
-	cd $(IFACE_DIR) && qdbusxml2cpp -c NDBProxy -p ndb_proxy $(<F)
+$(PROXY) $(PROXY_CPP) &: $(DBUS_IFACE_XML) | $(IFACE_GEN_DIR)
+	cd $(IFACE_GEN_DIR) && qdbusxml2cpp -c NDBProxy -p ndb_proxy ../$(<F)
 
 $(IFACE_DIR):
-	mkdir $@
+	mkdir -p $@
+
+$(IFACE_GEN_DIR):
+	mkdir -p $@
 
 include NickelHook/NickelHook.mk

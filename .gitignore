@@ -1,7 +1,5 @@
 # make gitignore
-src/interface/ndb_proxy.moc
-src/interface/ndb_proxy.o
-src/interface/ndb_proxy.moc.o
+src/interface/qt6/
 qdoc/html/
 .kdev4/
 *.kdev4
@@ -11,9 +9,9 @@ qdoc/html/
 .clangd/
 .cache/
 compile_commands.json
-/res/ndb_version
-/KoboRoot.tgz
+/Kobo.tgz
 /libndb.so
+*.d
 /NickelMenu/src/util.o
 /NickelMenu/src/action.o
 /NickelMenu/src/action_c.o
