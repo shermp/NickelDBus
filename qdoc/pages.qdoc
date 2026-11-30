@@ -53,8 +53,8 @@
     \section1 Uninstallation
 
     If you ever want to remove NickelDBus, simply connect your Kobo to your
-    computer over USB and delete the file called \c nickeldbus in the \c .adds 
-    directory.
+    computer over USB and create a file called \c nickeldbus_uninstall in the
+    \c .adds directory.
 
     Then disconnect your Kobo, and reboot. NickelDBus should now be removed.
 
