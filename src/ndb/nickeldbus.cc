@@ -47,7 +47,8 @@ static struct nh_info NickelDBusInfo = {
     .name            = "NickelDBus",
     .desc            = "Observe and control Nickel over D-Bus",
     .uninstall_flag  = ndb_uninstall_flag,
-    .uninstall_xflag = NULL
+    .uninstall_xflag = NULL,
+    .failsafe_delay  = 3,
 };
 
 static struct nh_hook NickelDBusHook[] = {
