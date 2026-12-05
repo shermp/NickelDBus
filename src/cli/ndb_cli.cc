@@ -276,10 +276,17 @@ void NDBCli::start() {
     if (!ndb->isValid()) {
         qCritical() << "interface not valid";
         QCoreApplication::exit(1);
+        return;
     }
     if (printApi) {
         printAPI();
         QCoreApplication::quit();
+        return;
+    }
+    if (signalNames.isEmpty() && methodName.isEmpty()) {
+        qCritical() << "no method or signal specified (use --help for usage)";
+        QCoreApplication::exit(1);
+        return;
     }
     if (signalNames.size() > 0) {
         connectSignals();
@@ -288,17 +295,19 @@ void NDBCli::start() {
         if (callMethodInvoke() != 0) {
             qCritical() << "failed with: " << errString;
             QCoreApplication::exit(1);
+            return;
+        }
+        if (signalNames.size() > 0 && signalComplete) {
+            QCoreApplication::quit();
+            return;
+        } else if (signalNames.size() == 0) {
+            QCoreApplication::quit();
+            return;
         } else {
-            if (signalNames.size() > 0 && signalComplete) {
-                QCoreApplication::quit();
-            } else if (signalNames.size() == 0) {
-                QCoreApplication::quit();
-            } else {
-                methodComplete = true;
-            }
+            methodComplete = true;
         }
     }
-    if (timeout > 0) {
+    if (timeout >= 0) {
         QTimer::singleShot(timeout, this, SLOT(handleTimeout()));
     }
 }
