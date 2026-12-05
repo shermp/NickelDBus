@@ -290,7 +290,8 @@ QString NDBDbus::ndbCurrentView() {
 }
 
 bool NDBDbus::ndbInUSBMS() {
-    return nSym.PlugManager__gadgetMode(nSym.PlugManager__sharedInstance());
+    PlugManager *pm = nSym.PlugManager__sharedInstance();
+    return pm ? nSym.PlugManager__gadgetMode(pm) : false;
 }
 
 QString NDBDbus::getNickelMetaObjectDetails(const QMetaObject* nmo) {
@@ -898,7 +899,8 @@ void NDBDbus::ndbWifiKeepalive(bool keepalive) {
     WirelessWatchdog *wd = nSym.WirelessWatchdog__sharedInstance();
     NDB_DBUS_ASSERT((void) 0, QDBusError::InternalError, wd, "could not get WirelessWatchdog::sharedInstance()");
     if (keepalive) {
-        QObject::connect(wd, SIGNAL(aboutToKillWifi(PermissionRequest*)), this, SLOT(onWWAboutToKillWifi(PermissionRequest*)), Qt::UniqueConnection);
+        bool ok = static_cast<bool>(QObject::connect(wd, SIGNAL(aboutToKillWifi(PermissionRequest*)), this, SLOT(onWWAboutToKillWifi(PermissionRequest*)), Qt::UniqueConnection));
+        NDB_DBUS_ASSERT((void) 0, QDBusError::InternalError, ok, "failed to connect WirelessWatchdog::aboutToKillWifi signal");
     } else {
         QObject::disconnect(wd, SIGNAL(aboutToKillWifi(PermissionRequest*)), this, SLOT(onWWAboutToKillWifi(PermissionRequest*)));
     }

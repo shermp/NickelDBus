@@ -143,7 +143,7 @@ class NDBDbus : public QObject, protected QDBusContext {
         NDBCfmDlg *cfmDlg = nullptr;
         //NDBN3Dlg *n3Dlg;
         struct {
-            bool *(*PlugManager__gadgetMode)(PlugManager*);
+            bool (*PlugManager__gadgetMode)(PlugManager*);
             PlugManager *(*PlugManager__sharedInstance)();
             PlugWorkflowManager *(*PlugWorkflowManager_sharedInstance)();
             WirelessManager *(*WirelesManager_sharedInstance)();
