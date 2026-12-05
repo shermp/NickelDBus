@@ -1012,7 +1012,7 @@ void NDBDbus::ndbSettings(QString const& action, const char* setting) {
     QByteArray qarg = QString("%1:%2").arg(action).arg(setting).toUtf8();
     nm_action_result_t *res = nm_action_nickel_setting(qarg.constData());
     if (!res) {
-        nh_log("ndbSettings failed with error: %s", nm_err());
+        nh_log("ndbSettings failed with error: %s", nm_err_peek());
         sendErrorReply(QDBusError::InternalError, QString("ndbSettings failed with error: %1").arg(nm_err()));
         return;
     }
