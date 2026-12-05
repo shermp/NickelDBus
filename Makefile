@@ -22,6 +22,8 @@ override CXXFLAGS += -DNDB_DBUS_IFACE_NAME='"$(DBUS_IFACE_NAME)"'
 override PKGCONF  += Qt6DBus Qt6Widgets
 
 override MOCS 	  += src/ndb/NDBDbus.h src/ndb/NDBCfmDlg.h src/ndb/NDBWidgets.h $(IFACE_GEN_DIR)/ndb_adapter.h
+override QRCS     += res/ndb.qrc
+res/ndb.rcc.o: override CXXFLAGS += -fvisibility=hidden
 
 override ADAPTER     := $(IFACE_GEN_DIR)/ndb_adapter.h
 override ADAPTER_CPP := $(IFACE_GEN_DIR)/ndb_adapter.cpp
@@ -33,6 +35,8 @@ override SKIPCONFIGURE += clean-cli clean-interface gitignore-cli dbuscfg doc in
 override GITIGNORE += src/interface/qt6/ qdoc/html/
 
 .PHONY: debug cli clean-cli clean-interface gitignore-cli doc internal-doc dbuscfg interface strip
+
+res/ndb.rcc: res/$(DBUS_IFACE_CFG)
 
 interface: $(ADAPTER) $(ADAPTER_CPP) $(PROXY) $(PROXY_CPP)
 
@@ -57,6 +61,8 @@ gitignore: gitignore-cli
 
 strip: $(LIBRARY)
 	$(STRIP) --strip-unneeded $(LIBRARY)
+
+kobo: | strip
 
 internal-doc:
 	cd qdoc/config && qdoc NickelDBus.qdocconf

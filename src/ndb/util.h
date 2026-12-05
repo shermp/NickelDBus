@@ -3,7 +3,9 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/types.h>
 #include <syslog.h>
+#include <QByteArray>
 
 namespace NDB {
 
@@ -41,6 +43,16 @@ namespace NDB {
 
 void resolveSymbol(void* libnickel, const char *name, void **fn);
 void resolveSymbolRTLD(const char *name, void **fn);
+
+enum class ResourceInstallResult {
+    Error,
+    Unchanged,
+    Installed,
+};
+
+void initEmbeddedResources();
+QByteArray readEmbeddedResource(const char *resourcePath);
+ResourceInstallResult installEmbeddedResource(const char *resourcePath, const char *destPath, mode_t mode);
 
 } // namespace NDB
 

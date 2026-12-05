@@ -5,6 +5,7 @@
 #include <NickelHook.h>
 
 #include "NDBDbus.h"
+#include "util.h"
 
 static const char ndb_version_file[] = "/mnt/onboard/.adds/nickeldbus";
 static const char ndb_uninstall_flag[] = "/mnt/onboard/.adds/nickeldbus_uninstall";
@@ -13,6 +14,15 @@ static const char ndb_version_str[] = NH_VERSION;
 NDB::NDBDbus *ndb;
 
 static int ndb_init() {
+    NDB::initEmbeddedResources();
+
+    ndb = new NDB::NDBDbus(nullptr);
+    if (!ndb->initSucceeded) {
+        delete ndb;
+        ndb = nullptr;
+        return -1;
+    }
+
     // Ensure that the user visible version file has the correct
     // version number.
     mkdir("/mnt/onboard/.adds", 0755);
@@ -25,11 +35,6 @@ static int ndb_init() {
         nh_log("(init) Failed to open %s with error %m", ndb_version_file);
     }
 
-    ndb = new NDB::NDBDbus(nullptr);
-    if (!ndb->initSucceeded) {
-        delete ndb;
-        return -1;
-    }
     ndb->connectSignals();
     return 0;
 }

@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/ndb">
+    <file>com-github-shermp-nickeldbus.conf</file>
+  </qresource>
+</RCC>

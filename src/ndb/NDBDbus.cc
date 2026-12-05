@@ -19,6 +19,24 @@
  * \brief Contains classes and methods for NickelDBus
  */
 namespace NDB {
+
+static bool reloadDbusPolicy(QDBusConnection &conn) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("/org/freedesktop/DBus"),
+        QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("ReloadConfig"));
+    QDBusMessage reply = conn.call(msg, QDBus::Block, 2000);
+    if (reply.type() != QDBusMessage::ReplyMessage) {
+        nh_log("NickelDBus: org.freedesktop.DBus.ReloadConfig failed: %s: %s",
+            reply.errorName().toUtf8().constData(),
+            reply.errorMessage().toUtf8().constData());
+        return false;
+    }
+    nh_log("NickelDBus: reloaded D-Bus configuration via ReloadConfig");
+    return true;
+}
+
 /*!
  * \class NDB::NDBDbus
  * \inmodule NickelDBus
@@ -40,18 +58,6 @@ namespace NDB {
 NDBDbus::NDBDbus(QObject* parent) : QObject(parent), QDBusContext() {
     new NDBAdapter(this);
     initSucceeded = true;
-    nh_log("NickelDBus: registering object %s", NDB_DBUS_OBJECT_PATH);
-    if (!conn.registerObject(NDB_DBUS_OBJECT_PATH, this)) {
-        nh_log("NickelDBus: failed to register object on system bus");
-        initSucceeded = false;
-        return;
-    }
-    nh_log("NickelDBus: registering interface %s", NDB_DBUS_IFACE_NAME);
-    if (!conn.registerService(NDB_DBUS_IFACE_NAME)) {
-        nh_log("NickelDBus: failed to register service on the system bus");
-        initSucceeded = false;
-        return;
-    }
     libnickel = dlopen("libnickel.so.1.0.0", RTLD_LAZY|RTLD_NODELETE);
     if (!libnickel) {
         nh_log("NickelDBus: could not dlopen libnickel");
@@ -62,6 +68,37 @@ NDBDbus::NDBDbus(QObject* parent) : QObject(parent), QDBusContext() {
     NDB_RESOLVE_SYMBOL("_ZN11PlugManager14sharedInstanceEv", nh_symoutptr(nSym.PlugManager__sharedInstance));
     NDB_RESOLVE_SYMBOL("_ZNK11PlugManager10gadgetModeEv", nh_symoutptr(nSym.PlugManager__gadgetMode));
     if (!nSym.PlugManager__sharedInstance || !nSym.PlugManager__gadgetMode) {
+        initSucceeded = false;
+        return;
+    }
+    // Provision the D-Bus policy and register the service only after confirming
+    // required libnickel symbols exist, so incompatible firmware does not leave
+    // an orphaned policy file when NickelHook parks libndb.so as .failsafe.
+    ResourceInstallResult policyRes = installEmbeddedResource(
+        ":/ndb/com-github-shermp-nickeldbus.conf",
+        "/etc/dbus-1/system.d/com-github-shermp-nickeldbus.conf",
+        0644);
+    if (policyRes == ResourceInstallResult::Error) {
+        initSucceeded = false;
+        return;
+    }
+    if (policyRes == ResourceInstallResult::Installed) {
+        reloadDbusPolicy(conn);
+    }
+    nh_log("NickelDBus: registering object %s", NDB_DBUS_OBJECT_PATH);
+    if (!conn.registerObject(NDB_DBUS_OBJECT_PATH, this)) {
+        nh_log("NickelDBus: failed to register object on system bus");
+        initSucceeded = false;
+        return;
+    }
+    nh_log("NickelDBus: registering interface %s", NDB_DBUS_IFACE_NAME);
+    bool serviceRegistered = conn.registerService(NDB_DBUS_IFACE_NAME);
+    if (!serviceRegistered && policyRes == ResourceInstallResult::Unchanged && reloadDbusPolicy(conn)) {
+        serviceRegistered = conn.registerService(NDB_DBUS_IFACE_NAME);
+    }
+    if (!serviceRegistered) {
+        conn.unregisterObject(NDB_DBUS_OBJECT_PATH);
+        nh_log("NickelDBus: failed to register service on the system bus");
         initSucceeded = false;
         return;
     }
