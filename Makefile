@@ -23,6 +23,7 @@ override PKGCONF  += Qt6DBus Qt6Widgets
 
 override MOCS 	  += src/ndb/NDBDbus.h src/ndb/NDBCfmDlg.h src/ndb/NDBWidgets.h $(IFACE_GEN_DIR)/ndb_adapter.h
 override QRCS     += res/ndb.qrc
+override GENERATED += res/qndb
 res/ndb.rcc.o: override CXXFLAGS += -fvisibility=hidden
 
 override ADAPTER     := $(IFACE_GEN_DIR)/ndb_adapter.h
@@ -36,15 +37,21 @@ override GITIGNORE += src/interface/qt6/ qdoc/html/
 
 .PHONY: debug cli clean-cli clean-interface gitignore-cli doc internal-doc dbuscfg interface strip
 
-res/ndb.rcc: res/$(DBUS_IFACE_CFG)
+src/cli/qndb: src/cli/qndb.cc src/cli/ndb_cli.cc src/cli/ndb_cli.h $(PROXY) $(PROXY_CPP)
+	cd src/cli && $(MAKE)
+
+res/qndb: src/cli/qndb
+	cp src/cli/qndb $@
+	$(STRIP) --strip-unneeded $@
+
+res/ndb.rcc: res/qndb res/$(DBUS_IFACE_CFG)
 
 interface: $(ADAPTER) $(ADAPTER_CPP) $(PROXY) $(PROXY_CPP)
 
 dbuscfg:
 	script/make-dbus-conf.sh res/$(DBUS_IFACE_CFG) $(DBUS_IFACE_NAME)
 
-cli: interface
-	cd src/cli && $(MAKE)
+cli: src/cli/qndb
 
 clean-cli:
 	cd src/cli && $(MAKE) clean

@@ -9,6 +9,7 @@
 
 static const char ndb_version_file[] = "/mnt/onboard/.adds/nickeldbus";
 static const char ndb_uninstall_flag[] = "/mnt/onboard/.adds/nickeldbus_uninstall";
+static const char ndb_qndb_bin[] = "/usr/bin/qndb";
 static const char ndb_version_str[] = NH_VERSION;
 
 NDB::NDBDbus *ndb;
@@ -35,12 +36,14 @@ static int ndb_init() {
         nh_log("(init) Failed to open %s with error %m", ndb_version_file);
     }
 
+    NDB::installEmbeddedResource(":/ndb/qndb", ndb_qndb_bin, 0755);
+
     ndb->connectSignals();
     return 0;
 }
 
 static bool ndb_uninstall() {
-    nh_delete_file("/usr/bin/qndb");
+    nh_delete_file(ndb_qndb_bin);
     nh_delete_file("/etc/dbus-1/system.d/com-github-shermp-nickeldbus.conf");
     nh_delete_file(ndb_version_file);
     nh_delete_file("/usr/local/nickeldbus/ndb_stylesheet.qss");

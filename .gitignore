@@ -12,6 +12,7 @@ compile_commands.json
 /Kobo.tgz
 /libndb.so
 *.d
+/res/qndb
 /res/ndb.rcc
 /res/ndb.rcc.o
 /res/ndb.rcc.d
