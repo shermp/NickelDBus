@@ -103,8 +103,9 @@ void NDBCfmDlg::connectStdSignals() {
 }
 
 N3ConfirmationTextEditField* NDBCfmDlg::createTextEditField() {
+    if (!dlg) { return nullptr; }
     N3ConfirmationTextEditField *t = reinterpret_cast<N3ConfirmationTextEditField*>(calloc(1, 256));
-    if (!t || !dlg) {return nullptr;}
+    if (!t) { return nullptr; }
     symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS(t, dlg, 1);
     return t;
 }
@@ -172,6 +173,7 @@ enum Result NDBCfmDlg::showDialog() {
 
 enum Result NDBCfmDlg::closeDialog() {
     DLG_ASSERT(ForbiddenError, dlg, "dialog not open");
+    connectStdSignals();
     dlg->accept();
     return Ok;
 }
@@ -249,15 +251,13 @@ enum Result NDBCfmDlg::setLEPassword(bool isPassword) {
     DLG_ASSERT(NullError, tef, "TextEditField is null");
 
     TouchCheckBox* tcb = tef->findChild<TouchCheckBox*>(QString("showPassword"));
-    if (tcb) {
-        if (isPassword) {
-            tcb->setChecked(false);
-            tcb->show();
-        }
-        else {
-            tcb->setChecked(true);
-            tcb->hide();
-        }
+    DLG_ASSERT(NullError, tcb, "showPassword checkbox not found");
+    if (isPassword) {
+        tcb->setChecked(false);
+        tcb->show();
+    } else {
+        tcb->setChecked(true);
+        tcb->hide();
     }
     return Ok;
 }
