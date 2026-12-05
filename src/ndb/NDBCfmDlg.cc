@@ -235,10 +235,10 @@ enum Result NDBCfmDlg::setProgress(int min, int max, int val, QString const& for
     }
     prog->setMinimum(min);
     prog->setMaximum(max);
-    prog->setValue(val);
     if (!format.isEmpty()) {
         prog->setFormat(format);
     }
+    prog->setValue(val);
     if (!added) {
         symbols.ConfirmationDialog__addWidget(dlg, prog);
     }
