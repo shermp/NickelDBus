@@ -2,25 +2,28 @@ name: Create Release
 on:
   push:
     tags:
-    - "*"
+      - "*"
+
+permissions:
+  contents: write
+
 jobs:
   build_ndb:
-    name: ndb
+    name: Release (Qt 6 / Kobo OS 6.0)
     runs-on: ubuntu-latest
-    container: ghcr.io/pgaskin/nickeltc:1.0
+    container: ghcr.io/nicoverbruggen/kobuild:nickel-qt6@sha256:0e9ff2d3afe09f963031204e53184bcafeeac5e0a47deb157b192db1438d557c
     steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-      with:
-        submodules: recursive
-    - name: Build
-      run: make clean && make all cli koboroot
-    - name: Create release
-      uses: softprops/action-gh-release@v2
-      with:
-        draft: true
-        body: '<!-- replace this with the release notes -->'
-        files: |
-          KoboRoot.tgz
-        token: ${{ secrets.GITHUB_TOKEN }}
-    
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build Kobo.tgz
+        run: make clean all strip kobo VERSION="${GITHUB_REF_NAME}"
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          body: '<!-- replace this with the release notes -->'
+          files: |
+            Kobo.tgz
+          token: ${{ secrets.GITHUB_TOKEN }}

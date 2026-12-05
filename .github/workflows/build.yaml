@@ -3,26 +3,20 @@ on: [push, pull_request]
 
 jobs:
   build_ndb:
-    name: ndb
+    name: Build (Qt 6 / Kobo OS 6.0)
     runs-on: ubuntu-latest
-    container: ghcr.io/pgaskin/nickeltc:1.0
+    container: ghcr.io/nicoverbruggen/kobuild:nickel-qt6@sha256:0e9ff2d3afe09f963031204e53184bcafeeac5e0a47deb157b192db1438d557c
     steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-      with:
-        submodules: recursive
-    - name: Build
-      run: make clean && make all cli koboroot
-    - name: Build Documentation
-      run: make doc
-    - name: Upload KoboRoot with 'qndb'
-      uses: actions/upload-artifact@v4
-      with:
-        name: NickelDBus
-        path: KoboRoot.tgz
-    - name: Upload documentation
-      uses: actions/upload-artifact@v4
-      with:
-        name: Documentation
-        path: ./qdoc/html
-  
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build Kobo.tgz
+        run: |
+          VER="${GITHUB_REF_NAME:-${GITHUB_SHA::7}}"
+          make clean all strip kobo VERSION="$VER"
+      - name: Upload Kobo.tgz
+        uses: actions/upload-artifact@v4
+        with:
+          name: NickelDBus-Kobo-6.0
+          path: Kobo.tgz

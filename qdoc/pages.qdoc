@@ -31,9 +31,9 @@
 
     Installing NickelDBus is simple. Simply go to the 
     \l {https://github.com/shermp/NickelDBus/releases/latest}{latest release} page and
-    download the \c KoboRoot.tgz file.
+    download the \c Kobo.tgz file.
 
-    Copy the downloaded \c KoboRoot.tgz to the \c .kobo directory on the root
+    Copy the downloaded \c Kobo.tgz to the \c .kobo directory on the root
     of your kobo when plugged into USB. Eject/disconnect your Kobo, and it will
     automatically install itself.
 
@@ -128,15 +128,14 @@
 
     \section2 Compiling NickelDBus
 
-    NickelDBus is a Qt and C++ based project. It was designed to be used with 
-    \l {https://github.com/pgaskin/NickelTC}{NickelTC}. As such, the Makefile expects that
-    to be available.
+    NickelDBus targets Kobo OS 6.0 (Qt 6.5.2, C++17) using
+    \l {https://github.com/nicoverbruggen/kobuild}{kobuild:nickel-qt6}.
 
     To build everything from scratch, run:
-    \code make clean && make && make cli && make koboroot \endcode
+    \code make clean all strip kobo VERSION=0.3.0 \endcode
 
-    That will compile the library, \c qndb and package it up into a \c KoboRoot.tgz ready to
-    be installed onto a Kobo.
+    That will compile the library and embedded \c qndb CLI and package it up
+    into a \c Kobo.tgz ready to be installed onto a Kobo.
 
     To make this documentation, run
     \code make doc \endcode
