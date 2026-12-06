@@ -2,7 +2,7 @@
 #include <QApplication>
 #include <QString>
 #include <QWidget>
-#include <QRegExp>
+#include <QRegularExpression>
 #include <QStringList>
 #include <unistd.h>
 #include <string.h>
@@ -11,7 +11,7 @@
 #include "../../NickelMenu/src/util.h"
 #include "util.h"
 #include "NDBDbus.h"
-#include "../interface/ndb_adapter.h"
+#include "ndb_adapter.h"
 
 /*!
  * \namespace NDB
@@ -19,6 +19,24 @@
  * \brief Contains classes and methods for NickelDBus
  */
 namespace NDB {
+
+static bool reloadDbusPolicy(QDBusConnection &conn) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("/org/freedesktop/DBus"),
+        QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("ReloadConfig"));
+    QDBusMessage reply = conn.call(msg, QDBus::Block, 2000);
+    if (reply.type() != QDBusMessage::ReplyMessage) {
+        nh_log("NickelDBus: org.freedesktop.DBus.ReloadConfig failed: %s: %s",
+            reply.errorName().toUtf8().constData(),
+            reply.errorMessage().toUtf8().constData());
+        return false;
+    }
+    nh_log("NickelDBus: reloaded D-Bus configuration via ReloadConfig");
+    return true;
+}
+
 /*!
  * \class NDB::NDBDbus
  * \inmodule NickelDBus
@@ -40,18 +58,6 @@ namespace NDB {
 NDBDbus::NDBDbus(QObject* parent) : QObject(parent), QDBusContext() {
     new NDBAdapter(this);
     initSucceeded = true;
-    nh_log("NickelDBus: registering object %s", NDB_DBUS_OBJECT_PATH);
-    if (!conn.registerObject(NDB_DBUS_OBJECT_PATH, this)) {
-        nh_log("NickelDBus: failed to register object on system bus");
-        initSucceeded = false;
-        return;
-    }
-    nh_log("NickelDBus: registering interface %s", NDB_DBUS_IFACE_NAME);
-    if (!conn.registerService(NDB_DBUS_IFACE_NAME)) {
-        nh_log("NickelDBus: failed to register service on the system bus");
-        initSucceeded = false;
-        return;
-    }
     libnickel = dlopen("libnickel.so.1.0.0", RTLD_LAZY|RTLD_NODELETE);
     if (!libnickel) {
         nh_log("NickelDBus: could not dlopen libnickel");
@@ -61,11 +67,38 @@ NDBDbus::NDBDbus(QObject* parent) : QObject(parent), QDBusContext() {
     // The following symbols are required. If they can't be resolved, bail out
     NDB_RESOLVE_SYMBOL("_ZN11PlugManager14sharedInstanceEv", nh_symoutptr(nSym.PlugManager__sharedInstance));
     NDB_RESOLVE_SYMBOL("_ZNK11PlugManager10gadgetModeEv", nh_symoutptr(nSym.PlugManager__gadgetMode));
-    if (!nSym.PlugManager__gadgetMode) {
-        // Older firmware versions use a slightly different mangled symbol
-        NDB_RESOLVE_SYMBOL("_ZN11PlugManager10gadgetModeEv", nh_symoutptr(nSym.PlugManager__gadgetMode));
-    }
     if (!nSym.PlugManager__sharedInstance || !nSym.PlugManager__gadgetMode) {
+        initSucceeded = false;
+        return;
+    }
+    // Provision the D-Bus policy and register the service only after confirming
+    // required libnickel symbols exist, so incompatible firmware does not leave
+    // an orphaned policy file when NickelHook parks libndb.so as .failsafe.
+    ResourceInstallResult policyRes = installEmbeddedResource(
+        ":/ndb/com-github-shermp-nickeldbus.conf",
+        "/etc/dbus-1/system.d/com-github-shermp-nickeldbus.conf",
+        0644);
+    if (policyRes == ResourceInstallResult::Error) {
+        initSucceeded = false;
+        return;
+    }
+    if (policyRes == ResourceInstallResult::Installed) {
+        reloadDbusPolicy(conn);
+    }
+    nh_log("NickelDBus: registering object %s", NDB_DBUS_OBJECT_PATH);
+    if (!conn.registerObject(NDB_DBUS_OBJECT_PATH, this)) {
+        nh_log("NickelDBus: failed to register object on system bus");
+        initSucceeded = false;
+        return;
+    }
+    nh_log("NickelDBus: registering interface %s", NDB_DBUS_IFACE_NAME);
+    bool serviceRegistered = conn.registerService(NDB_DBUS_IFACE_NAME);
+    if (!serviceRegistered && policyRes == ResourceInstallResult::Unchanged && reloadDbusPolicy(conn)) {
+        serviceRegistered = conn.registerService(NDB_DBUS_IFACE_NAME);
+    }
+    if (!serviceRegistered) {
+        conn.unregisterObject(NDB_DBUS_OBJECT_PATH);
+        nh_log("NickelDBus: failed to register service on the system bus");
         initSucceeded = false;
         return;
     }
@@ -98,7 +131,7 @@ NDBDbus::NDBDbus(QObject* parent) : QObject(parent), QDBusContext() {
     NDB_RESOLVE_SYMBOL("_ZN19PlugWorkflowManager14sharedInstanceEv", nh_symoutptr(nSym.PlugWorkflowManager_sharedInstance));
     // N3FSSyncManager
     NDB_RESOLVE_SYMBOL("_ZN15N3FSSyncManager14sharedInstanceEv", nh_symoutptr(nSym.N3FSSyncManager__sharedInstance));
-    NDB_RESOLVE_SYMBOL("_ZN15N3FSSyncManager4syncERK11QStringList", nh_symoutptr(nSym.N3FSSyncManager__sync));
+    NDB_RESOLVE_SYMBOL("_ZN15N3FSSyncManager4syncERK5QListI7QStringE", nh_symoutptr(nSym.N3FSSyncManager__sync));
     // WirelessManager
     NDB_RESOLVE_SYMBOL("_ZN15WirelessManager14sharedInstanceEv", nh_symoutptr(nSym.WirelesManager_sharedInstance));
     // Toast
@@ -111,13 +144,9 @@ NDBDbus::NDBDbus(QObject* parent) : QObject(parent), QDBusContext() {
     NDB_RESOLVE_SYMBOL("_ZNK6Device9userAgentEv", nh_symoutptr(nSym.Device__userAgent));
     // MWC views
     NDB_RESOLVE_SYMBOL("_ZNK20MainWindowController11currentViewEv", nh_symoutptr(nSym.MainWindowController_currentView));
-    if (!nSym.MainWindowController_currentView) {
-        // Older firmware versions use a slightly different mangled symbol name
-        NDB_RESOLVE_SYMBOL("_ZN20MainWindowController11currentViewEv", nh_symoutptr(nSym.MainWindowController_currentView));
-    }
     // Image
     NDB_RESOLVE_SYMBOL("_ZN5Image11sizeForTypeERK6DeviceRK7QString", nh_symoutptr(nSym.Image__sizeForType));
-    NDB_RESOLVE_SYMBOL("_ZN16WirelessWatchdog14sharedInstanceEv", nh_symoutptr(nSym.WirelessWatchdog__sharedInstance));
+    NDB_RESOLVE_SYMBOL("_ZN12WifiWatchdog14sharedInstanceEv", nh_symoutptr(nSym.WirelessWatchdog__sharedInstance));
 }
 
 /*!
@@ -235,13 +264,17 @@ QString NDBDbus::ndbCurrentView() {
     NDB_DBUS_ASSERT(name, QDBusError::InternalError, mwc, "unable to get shared MainWindowController instance");
     QWidget *cv = nSym.MainWindowController_currentView(mwc);
     NDB_DBUS_ASSERT(name, QDBusError::InternalError, cv, "unable to get current view from MainWindowController");
-    if (!stackedWidget) {
-        if (QString(cv->parentWidget()->metaObject()->className()) == "QStackedWidget") {
-            stackedWidget = static_cast<QStackedWidget*>(cv->parentWidget());
-            QObject::connect(stackedWidget, &QStackedWidget::currentChanged, this, &NDBDbus::handleQSWCurrentChanged);
-            QObject::connect(stackedWidget, &QObject::destroyed, this, &NDBDbus::handleStackedWidgetDestroyed);
+    if (!stackedWidget && cv->parentWidget()) {
+        if (auto *sw = qobject_cast<QStackedWidget*>(cv->parentWidget())) {
+            stackedWidget = sw;
+            QObject::connect(sw, &QStackedWidget::currentChanged, this, &NDBDbus::handleQSWCurrentChanged);
+            QObject::connect(sw, &QObject::destroyed, this, &NDBDbus::handleStackedWidgetDestroyed);
+        } else if (auto *sl = qobject_cast<QStackedLayout*>(cv->parentWidget()->layout())) {
+            stackedWidget = sl;
+            QObject::connect(sl, &QStackedLayout::currentChanged, this, &NDBDbus::handleQSWCurrentChanged);
+            QObject::connect(sl, &QObject::destroyed, this, &NDBDbus::handleStackedWidgetDestroyed);
         } else {
-            nh_log("expected QStackedWidget, got %s", cv->parentWidget()->metaObject()->className());
+            nh_log("expected QStackedWidget or QStackedLayout, got %s", cv->parentWidget()->metaObject()->className());
         }
     }
     name = cv->objectName();
@@ -257,7 +290,8 @@ QString NDBDbus::ndbCurrentView() {
 }
 
 bool NDBDbus::ndbInUSBMS() {
-    return nSym.PlugManager__gadgetMode(nSym.PlugManager__sharedInstance());
+    PlugManager *pm = nSym.PlugManager__sharedInstance();
+    return pm ? nSym.PlugManager__gadgetMode(pm) : false;
 }
 
 QString NDBDbus::getNickelMetaObjectDetails(const QMetaObject* nmo) {
@@ -398,14 +432,15 @@ QString NDBDbus::ndbFirmwareVersion() {
         Device *d = nSym.Device__getCurrentDevice();
         NDB_DBUS_ASSERT(fwVersion, QDBusError::InternalError, d, "unable to get current device");
         QString ua = QString::fromUtf8(nSym.Device__userAgent(d));
-        QRegExp fwRegex = QRegExp("^.+\\(Kobo Touch (\\d+)/([\\d\\.]+)\\)$");
-        NDB_DBUS_ASSERT(fwVersion, QDBusError::InternalError, (fwRegex.indexIn(ua) != -1 && fwRegex.captureCount() == 2), "could not get fw version from ua string");
-        fwVersion = fwRegex.cap(2);
+        QRegularExpression fwRegex(QStringLiteral("^.+\\((?:Kobo Touch |eReader/)([^/]+)/([\\d\\.]+)\\)$"));
+        QRegularExpressionMatch match = fwRegex.match(ua);
+        NDB_DBUS_ASSERT(fwVersion, QDBusError::InternalError, (match.hasMatch() && match.lastCapturedIndex() == 2), "could not get fw version from ua string");
+        fwVersion = match.captured(2);
     }
     return fwVersion;
 }
 
-#define NDB_DLG_ASSERT(ret, cond) NDB_DBUS_ASSERT(ret, QDBusError::InternalError, cond, (cfmDlg->errString.toUtf8().constData()))
+#define NDB_DLG_ASSERT(ret, cond) NDB_DBUS_ASSERT(ret, QDBusError::InternalError, cond, "%s", cfmDlg->errString.toUtf8().constData())
 
 /*!
  * \internal
@@ -864,7 +899,8 @@ void NDBDbus::ndbWifiKeepalive(bool keepalive) {
     WirelessWatchdog *wd = nSym.WirelessWatchdog__sharedInstance();
     NDB_DBUS_ASSERT((void) 0, QDBusError::InternalError, wd, "could not get WirelessWatchdog::sharedInstance()");
     if (keepalive) {
-        QObject::connect(wd, SIGNAL(aboutToKillWifi(PermissionRequest*)), this, SLOT(onWWAboutToKillWifi(PermissionRequest*)), Qt::UniqueConnection);
+        bool ok = static_cast<bool>(QObject::connect(wd, SIGNAL(aboutToKillWifi(PermissionRequest*)), this, SLOT(onWWAboutToKillWifi(PermissionRequest*)), Qt::UniqueConnection));
+        NDB_DBUS_ASSERT((void) 0, QDBusError::InternalError, ok, "failed to connect WirelessWatchdog::aboutToKillWifi signal");
     } else {
         QObject::disconnect(wd, SIGNAL(aboutToKillWifi(PermissionRequest*)), this, SLOT(onWWAboutToKillWifi(PermissionRequest*)));
     }
@@ -978,7 +1014,7 @@ void NDBDbus::ndbSettings(QString const& action, const char* setting) {
     QByteArray qarg = QString("%1:%2").arg(action).arg(setting).toUtf8();
     nm_action_result_t *res = nm_action_nickel_setting(qarg.constData());
     if (!res) {
-        nh_log("ndbSettings failed with error: %s", nm_err());
+        nh_log("ndbSettings failed with error: %s", nm_err_peek());
         sendErrorReply(QDBusError::InternalError, QString("ndbSettings failed with error: %1").arg(nm_err()));
         return;
     }

@@ -3,7 +3,9 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/types.h>
 #include <syslog.h>
+#include <QByteArray>
 
 namespace NDB {
 
@@ -19,8 +21,7 @@ namespace NDB {
 #define NDB_DBUS_ASSERT(ret, dbus_err, cond, fmt, ...) if (!(cond)) { \
     nh_log(fmt, ##__VA_ARGS__);                                       \
     if (calledFromDBus()) {                                           \
-        QString qstr;                                                 \
-        sendErrorReply((dbus_err), qstr.sprintf(fmt, ##__VA_ARGS__)); \
+        sendErrorReply((dbus_err), QString::asprintf(fmt, ##__VA_ARGS__)); \
     }                                                                 \
     return (ret);                                                     \
 }
@@ -42,6 +43,16 @@ namespace NDB {
 
 void resolveSymbol(void* libnickel, const char *name, void **fn);
 void resolveSymbolRTLD(const char *name, void **fn);
+
+enum class ResourceInstallResult {
+    Error,
+    Unchanged,
+    Installed,
+};
+
+void initEmbeddedResources();
+QByteArray readEmbeddedResource(const char *resourcePath);
+ResourceInstallResult installEmbeddedResource(const char *resourcePath, const char *destPath, mode_t mode);
 
 } // namespace NDB
 

@@ -91,6 +91,7 @@ void NDBProgressBar::setValue(int val) {
  */
 void NDBProgressBar::setFormat(QString const& format) {
     prog->setFormat(format);
+    setLabel();
 }
 
 /*!

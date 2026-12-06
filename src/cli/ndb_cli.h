@@ -3,12 +3,13 @@
 
 #include <QObject>
 #include <QVector>
-#include "../interface/ndb_proxy.h"
+#include "ndb_proxy.h"
 
 struct MethodParamList {
     struct MethodParam {
-        int type;
-        void *param;
+        int type = QMetaType::UnknownType;
+        void *param = nullptr;
+        QByteArray typeName;
         QGenericArgument genericArg;
     };
     QVector<MethodParam> mp;

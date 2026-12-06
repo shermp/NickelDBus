@@ -10,6 +10,8 @@
 
 #include "ndb_cli.h"
 
+using Qt::endl;
+
 MethodParamList::MethodParamList() {
     mp.resize(10);
 }
@@ -17,7 +19,7 @@ MethodParamList::MethodParamList() {
 MethodParamList::~MethodParamList() {
     for (int i = 0; i < mp.size(); ++i) {
         if (mp[i].param) {
-            QMetaType::destroy(mp[i].type, mp[i].param);
+            QMetaType(mp[i].type).destroy(mp[i].param);
         }
     }
 }
@@ -116,12 +118,13 @@ int NDBCli::callMethodInvoke() {
     MethodParamList params = MethodParamList();
     for (int i = 0; i < m.parameterCount(); ++i) {
         params.mp[i].type = m.parameterType(i);
-        params.mp[i].param = QMetaType::create(params.mp[i].type);
+        params.mp[i].param = QMetaType(params.mp[i].type).create();
         if (!convertParam(i, params.mp[i].type, params.mp[i].param)) {
             errString = QString("unable to convert parameter %1").arg(QString(m.parameterNames().at(i)));
             return -1;
         }
-        params.mp[i].genericArg = QGenericArgument(m.parameterNames().at(i), params.mp[i].param);
+        params.mp[i].typeName = m.parameterTypes().at(i);
+        params.mp[i].genericArg = QGenericArgument(params.mp[i].typeName.constData(), params.mp[i].param);
     }
     // QDBusPendingReply<> doesn't appear to be a QObject, and even if it is, it
     // isn't registered as a QMetaType. We'll take care of it here, and register
@@ -131,12 +134,12 @@ int NDBCli::callMethodInvoke() {
     int strPR = qRegisterMetaType<QDBusPendingReply<QString>>("QDBusPendingReply<QString>");
     int boolPR = qRegisterMetaType<QDBusPendingReply<bool>>("QDBusPendingReply<bool>");
     int intPR = qRegisterMetaType<QDBusPendingReply<int>>("QDBusPendingReply<int>");
-    int id = QMetaType::type(m.typeName());
+    int id = QMetaType::fromName(m.typeName()).id();
     if (id == QMetaType::UnknownType) {
         errString = QStringLiteral("could not create variable of unknown type");
         return -1;
     }
-    void *ret = QMetaType::create(id);
+    void *ret = QMetaType(id).create();
     if (!ret) {
         errString = QStringLiteral("unable to create return variable");
         return -1;
@@ -148,7 +151,7 @@ int NDBCli::callMethodInvoke() {
         params.mp[5].genericArg, params.mp[6].genericArg, params.mp[7].genericArg, params.mp[8].genericArg, params.mp[9].genericArg
     )) {
         errString = QString("unable to call method %1").arg(QString(m.methodSignature()));
-        QMetaType::destroy(id, ret);
+        QMetaType(id).destroy(ret);
         return -1;
     }
     // Stupid templated class. Is there a way of making the following more generic?
@@ -158,7 +161,7 @@ int NDBCli::callMethodInvoke() {
     else if (id == boolPR) {printRV = printMethodReply<bool>(ret);}
     else if (id == intPR)  {printRV = printMethodReply<int>(ret);}
     else {printRV = -1;}
-    QMetaType::destroy(id, ret);
+    QMetaType(id).destroy(ret);
     return printRV;
 }
 
@@ -273,10 +276,17 @@ void NDBCli::start() {
     if (!ndb->isValid()) {
         qCritical() << "interface not valid";
         QCoreApplication::exit(1);
+        return;
     }
     if (printApi) {
         printAPI();
         QCoreApplication::quit();
+        return;
+    }
+    if (signalNames.isEmpty() && methodName.isEmpty()) {
+        qCritical() << "no method or signal specified (use --help for usage)";
+        QCoreApplication::exit(1);
+        return;
     }
     if (signalNames.size() > 0) {
         connectSignals();
@@ -285,17 +295,19 @@ void NDBCli::start() {
         if (callMethodInvoke() != 0) {
             qCritical() << "failed with: " << errString;
             QCoreApplication::exit(1);
+            return;
+        }
+        if (signalNames.size() > 0 && signalComplete) {
+            QCoreApplication::quit();
+            return;
+        } else if (signalNames.size() == 0) {
+            QCoreApplication::quit();
+            return;
         } else {
-            if (signalNames.size() > 0 && signalComplete) {
-                QCoreApplication::quit();
-            } else if (signalNames.size() == 0) {
-                QCoreApplication::quit();
-            } else {
-                methodComplete = true;
-            }
+            methodComplete = true;
         }
     }
-    if (timeout > 0) {
+    if (timeout >= 0) {
         QTimer::singleShot(timeout, this, SLOT(handleTimeout()));
     }
 }

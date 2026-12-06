@@ -84,10 +84,6 @@ NDBCfmDlg::NDBCfmDlg(QObject* parent) : QObject(parent) {
 
     // Keyboard stuff
     resolveSymbolRTLD("_ZN27N3ConfirmationTextEditFieldC1EP18ConfirmationDialog14KeyboardScript", nh_symoutptr(symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS));
-    if (!symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS) {
-        // FW 4.6 has a slightly different constructor without the KeyboardScript stuff
-        resolveSymbolRTLD("_ZN27N3ConfirmationTextEditFieldC1EP18ConfirmationDialog", nh_symoutptr(symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditField));
-    }
     resolveSymbolRTLD("_ZNK27N3ConfirmationTextEditField8textEditEv", nh_symoutptr(symbols.N3ConfirmationTextEditField__textEdit));
 }
 
@@ -107,13 +103,10 @@ void NDBCfmDlg::connectStdSignals() {
 }
 
 N3ConfirmationTextEditField* NDBCfmDlg::createTextEditField() {
-    N3ConfirmationTextEditField *t = reinterpret_cast<N3ConfirmationTextEditField*>(calloc(1,128));
-    if (!t || !dlg) {return nullptr;}
-    if (symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS) {
-        symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS(t, dlg, 1);
-    } else {
-        symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditField(t, dlg);
-    }
+    if (!dlg) { return nullptr; }
+    N3ConfirmationTextEditField *t = reinterpret_cast<N3ConfirmationTextEditField*>(calloc(1, 256));
+    if (!t) { return nullptr; }
+    symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS(t, dlg, 1);
     return t;
 }
 
@@ -134,8 +127,7 @@ enum Result NDBCfmDlg::createDialog(enum dialogType dlgType) {
     if (dlgType == TypeLineEdit) {
         DLG_ASSERT_CLOSE(
             SymbolError,
-            (symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS ||
-             symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditField) &&
+            symbols.N3ConfirmationTextEditField__N3ConfirmationTextEditFieldKS &&
             symbols.N3ConfirmationTextEditField__textEdit,
             "could not find text edit symbols"
         );
@@ -181,6 +173,7 @@ enum Result NDBCfmDlg::showDialog() {
 
 enum Result NDBCfmDlg::closeDialog() {
     DLG_ASSERT(ForbiddenError, dlg, "dialog not open");
+    connectStdSignals();
     dlg->accept();
     return Ok;
 }
@@ -242,10 +235,10 @@ enum Result NDBCfmDlg::setProgress(int min, int max, int val, QString const& for
     }
     prog->setMinimum(min);
     prog->setMaximum(max);
-    prog->setValue(val);
     if (!format.isEmpty()) {
         prog->setFormat(format);
     }
+    prog->setValue(val);
     if (!added) {
         symbols.ConfirmationDialog__addWidget(dlg, prog);
     }
@@ -258,15 +251,13 @@ enum Result NDBCfmDlg::setLEPassword(bool isPassword) {
     DLG_ASSERT(NullError, tef, "TextEditField is null");
 
     TouchCheckBox* tcb = tef->findChild<TouchCheckBox*>(QString("showPassword"));
-    if (tcb) {
-        if (isPassword) {
-            tcb->setChecked(false);
-            tcb->show();
-        }
-        else {
-            tcb->setChecked(true);
-            tcb->hide();
-        }
+    DLG_ASSERT(NullError, tcb, "showPassword checkbox not found");
+    if (isPassword) {
+        tcb->setChecked(false);
+        tcb->show();
+    } else {
+        tcb->setChecked(true);
+        tcb->hide();
     }
     return Ok;
 }

@@ -40,12 +40,13 @@ int main(int argc, char **argv) {
         cli.setMethodName(parser.value(methodOption));
     }
     if (parser.isSet(timeoutOption)) {
-        int timeout = -1;
-        bool timeout_ok;
-        timeout = parser.value(timeoutOption).toInt(&timeout_ok);
-        if (timeout_ok) {
-            cli.setTimeout(timeout);
+        bool timeout_ok = false;
+        int timeout = parser.value(timeoutOption).toInt(&timeout_ok);
+        if (!timeout_ok || timeout < 0) {
+            qCritical() << "invalid timeout:" << parser.value(timeoutOption);
+            return 1;
         }
+        cli.setTimeout(timeout);
     }
     cli.setMethodArgs(parser.positionalArguments());
     
